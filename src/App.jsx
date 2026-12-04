@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import Chips from './components/Chips.jsx';
 import CssCode from './components/CssCode.jsx';
 import CssEditor from './components/CssEditor.jsx';
@@ -18,10 +18,7 @@ import {
 } from './lib/converter.js';
 import { prettifyCss } from './lib/css.js';
 import { describeFit } from './lib/describeFit.js';
-import { sampleImage } from './lib/sampleImage.js';
 import { suggestSizes } from './lib/sizes.js';
-
-const EXAMPLE_IMAGE = { width: '2904', height: '2272' };
 
 function toSize(size, name) {
   const width = Number(size.width);
@@ -30,15 +27,14 @@ function toSize(size, name) {
   return { width, height };
 }
 
-function convert({ inputSize, outputSize, imageSize, value, hasImage }) {
+function convert({ inputSize, outputSize, image, value }) {
+  // the numbers depend on the real image's size, so nothing is calculated without one
+  if (!image) return { needsImage: true };
   try {
     const input = toSize(inputSize, 'input');
     const output = toSize(outputSize, 'output');
-    // nothing pasted yet: preview the template's own centring, with no result and no error
-    if (!value.trim()) return { input, output };
-    // the numbers depend on the real image's size, so never calculate from the example one
-    if (!hasImage) return { input, output, needsImage: true };
-    const image = toSize(imageSize, 'image');
+    // nothing pasted yet: preview the template's own centring
+    if (!value.trim()) return { input, output, image };
     const { selector, list, origin } = parseInput(value);
     const source = parseTransform(list, input, baseSize(input, image));
     const converted = convertTransform(source, input, output, image, { origin });
@@ -55,8 +51,7 @@ function convert({ inputSize, outputSize, imageSize, value, hasImage }) {
 }
 
 export default function App() {
-  const [imageSize, setImageSize] = useState(EXAMPLE_IMAGE);
-  const [uploaded, setUploaded] = useState(null); // { src, name }
+  const [uploaded, setUploaded] = useState(null); // { src, name, width, height }
   const [fileError, setFileError] = useState('');
   const [inputSize, setInputSize] = useState({ width: '1200', height: '1200' });
   const [outputSize, setOutputSize] = useState({ width: '1440', height: '1440' });
@@ -65,13 +60,7 @@ export default function App() {
   const toastTimer = useRef(0);
   const output = useRef(null);
 
-  const result = convert({ inputSize, outputSize, imageSize, value, hasImage: Boolean(uploaded) });
-
-  const sample = useMemo(() => {
-    const width = Number(imageSize.width);
-    const height = Number(imageSize.height);
-    return width > 0 && height > 0 ? sampleImage({ width, height }) : '';
-  }, [imageSize.width, imageSize.height]);
+  const result = convert({ inputSize, outputSize, image: uploaded, value });
 
   /* A pasted "1200x1200, #imgBackground {…}" also fills the input size. */
   const changeValue = (event) => {
@@ -95,8 +84,12 @@ export default function App() {
     reader.onload = () => {
       const probe = new Image();
       probe.onload = () => {
-        setUploaded({ src: reader.result, name: file.name });
-        setImageSize({ width: String(probe.naturalWidth), height: String(probe.naturalHeight) });
+        setUploaded({
+          src: reader.result,
+          name: file.name,
+          width: probe.naturalWidth,
+          height: probe.naturalHeight,
+        });
         setFileError('');
       };
       probe.onerror = fail;
@@ -121,13 +114,12 @@ export default function App() {
     }
   };
 
-  const src = uploaded?.src || sample;
   const preview = (label, canvas, transform) => (
     <Preview
       label={label}
       id={result.id}
       canvas={canvas}
-      src={src}
+      src={uploaded.src}
       transform={transform}
       origin={result.origin}
     />
@@ -139,10 +131,14 @@ export default function App() {
 
       <div className="panel upload">
         <div className="upload-row">
-          <ImageDrop src={src} fileName={uploaded?.name} onFile={loadImage} />
+          <ImageDrop
+            id="image-file"
+            src={uploaded?.src}
+            fileName={uploaded?.name}
+            onFile={loadImage}
+          />
           <ThemeToggle />
         </div>
-        {!uploaded && <p className="notice">⚠️ To get the correct result, upload your image.</p>}
         {fileError && (
           <p className="error" role="alert">
             {fileError}
@@ -195,7 +191,13 @@ export default function App() {
             <span className="field-label">Output CSS</span>
             <div className="copy-field">
               <output ref={output} className="css-box" aria-live="polite">
-                <CssCode code={result.rule || ''} />
+                {result.needsImage ? (
+                  <label htmlFor="image-file" className="upload-link">
+                    Upload your image to get the result
+                  </label>
+                ) : (
+                  <CssCode code={result.rule || ''} />
+                )}
               </output>
               <button
                 type="button"

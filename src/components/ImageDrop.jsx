@@ -1,6 +1,8 @@
 import { useState } from 'react';
+import { UploadIcon } from './Icons.jsx';
 
-export default function ImageDrop({ src, fileName, onFile }) {
+/* Until there is an image this is the call to action: the result depends on it. */
+export default function ImageDrop({ id, src, fileName, onFile }) {
   const [over, setOver] = useState(false);
 
   const drop = (event) => {
@@ -16,7 +18,7 @@ export default function ImageDrop({ src, fileName, onFile }) {
 
   return (
     <label
-      className={over ? 'drop over' : 'drop'}
+      className={['drop', !src && 'empty', over && 'over'].filter(Boolean).join(' ')}
       onDragOver={(event) => {
         event.preventDefault();
         setOver(true);
@@ -24,9 +26,16 @@ export default function ImageDrop({ src, fileName, onFile }) {
       onDragLeave={() => setOver(false)}
       onDrop={drop}
     >
-      <img src={src} alt="" />
-      <span>{fileName || 'Drop or choose your image'}</span>
-      <input type="file" accept="image/*" className="visually-hidden" onChange={pick} />
+      {src ? <img src={src} alt="" /> : <UploadIcon />}
+      <span>
+        {fileName || (
+          <>
+            <strong>Upload your image to get the result</strong>
+            <small>The result is based on your image. Click or drop it here.</small>
+          </>
+        )}
+      </span>
+      <input id={id} type="file" accept="image/*" className="visually-hidden" onChange={pick} />
     </label>
   );
 }

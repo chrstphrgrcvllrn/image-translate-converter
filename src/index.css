@@ -158,3 +158,8 @@ figcaption { color: var(--muted); font-size: 0.82rem; }
 .token-number { color: var(--code-number); }
 .token-punctuation, .token-comment { color: var(--muted); }
 .editor textarea::placeholder { color: var(--muted); }
+.drop.empty { padding: 20px 16px; box-shadow: 0 0 0 2px var(--accent); color: var(--accent); }
+.drop.empty span { display: grid; color: var(--text); }
+.drop.empty small { color: var(--muted); }
+.drop.over { background: var(--panel); }
+.upload-link { color: var(--accent); font-weight: 600; text-decoration: underline; cursor: pointer; user-select: none; }

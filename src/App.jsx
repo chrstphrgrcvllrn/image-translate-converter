@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
 import Chips from './components/Chips.jsx';
+import CssCode from './components/CssCode.jsx';
+import CssEditor from './components/CssEditor.jsx';
 import { CopyIcon } from './components/Icons.jsx';
 import ImageDrop from './components/ImageDrop.jsx';
 import Preview from './components/Preview.jsx';
-import Segmented from './components/Segmented.jsx';
 import SizeFields from './components/SizeFields.jsx';
 import ThemeToggle from './components/ThemeToggle.jsx';
 import {
@@ -15,12 +16,11 @@ import {
   parseTransform,
   targetId,
 } from './lib/converter.js';
+import { prettifyCss } from './lib/css.js';
 import { describeFit } from './lib/describeFit.js';
 import { sampleImage } from './lib/sampleImage.js';
 import { suggestSizes } from './lib/sizes.js';
 
-const EXAMPLE =
-  '#imgBackground { transform: translate(-1451.7px, -1136.0px) rotate(0deg) scale(0.6543); }';
 const EXAMPLE_IMAGE = { width: '2904', height: '2272' };
 
 function toSize(size, name) {
@@ -30,10 +30,14 @@ function toSize(size, name) {
   return { width, height };
 }
 
-function convert({ inputSize, outputSize, imageSize, value, unit }) {
+function convert({ inputSize, outputSize, imageSize, value, hasImage }) {
   try {
     const input = toSize(inputSize, 'input');
     const output = toSize(outputSize, 'output');
+    // nothing pasted yet: preview the template's own centring, with no result and no error
+    if (!value.trim()) return { input, output };
+    // the numbers depend on the real image's size, so never calculate from the example one
+    if (!hasImage) return { input, output, needsImage: true };
     const image = toSize(imageSize, 'image');
     const { selector, list, origin } = parseInput(value);
     const source = parseTransform(list, input, baseSize(input, image));
@@ -42,7 +46,7 @@ function convert({ inputSize, outputSize, imageSize, value, unit }) {
       !coversCanvas(source, input, image, origin) ||
       !coversCanvas(converted, output, image, origin);
     const trim = describeFit(input, output, converted.scale / source.scale);
-    const rule = formatRule(selector, converted, output, unit);
+    const rule = formatRule(selector, converted);
     const id = targetId(selector);
     return { input, output, image, source, converted, origin, gap, trim, rule, id };
   } catch (error) {
@@ -56,13 +60,12 @@ export default function App() {
   const [fileError, setFileError] = useState('');
   const [inputSize, setInputSize] = useState({ width: '1200', height: '1200' });
   const [outputSize, setOutputSize] = useState({ width: '1440', height: '1440' });
-  const [value, setValue] = useState(EXAMPLE);
-  const [unit, setUnit] = useState('px');
+  const [value, setValue] = useState('');
   const [toast, setToast] = useState('');
   const toastTimer = useRef(0);
   const output = useRef(null);
 
-  const result = convert({ inputSize, outputSize, imageSize, value, unit });
+  const result = convert({ inputSize, outputSize, imageSize, value, hasImage: Boolean(uploaded) });
 
   const sample = useMemo(() => {
     const width = Number(imageSize.width);
@@ -73,7 +76,9 @@ export default function App() {
   /* A pasted "1200x1200, #imgBackground {…}" also fills the input size. */
   const changeValue = (event) => {
     const text = event.target.value;
-    setValue(text);
+    // pasted code is laid out straight away; typed code waits until you leave the box
+    const pasted = event.nativeEvent.inputType === 'insertFromPaste';
+    setValue(pasted ? prettifyCss(text) : text);
     try {
       const { size } = parseInput(text);
       if (size) setInputSize({ width: String(size.width), height: String(size.height) });
@@ -137,6 +142,7 @@ export default function App() {
           <ImageDrop src={src} fileName={uploaded?.name} onFile={loadImage} />
           <ThemeToggle />
         </div>
+        {!uploaded && <p className="notice">⚠️ To get the correct result, upload your image.</p>}
         {fileError && (
           <p className="error" role="alert">
             {fileError}
@@ -154,16 +160,15 @@ export default function App() {
             <span className="field-label">Input size</span>
             <SizeFields name="Input" size={inputSize} onChange={setInputSize} />
           </div>
-          <label className="field">
+          <div className="field">
             <span className="field-label">Input CSS</span>
-            <textarea
-              className="css-box"
-              spellCheck="false"
+            <CssEditor
               value={value}
               onChange={changeValue}
-              aria-invalid={Boolean(result.error)}
+              onFormat={() => setValue(prettifyCss(value))}
+              invalid={Boolean(result.error)}
             />
-          </label>
+          </div>
           <div className="messages">
             {result.error && (
               <p className="error" role="alert">
@@ -176,16 +181,6 @@ export default function App() {
         <section className="panel">
           <div className="panel-head">
             <h2>Out</h2>
-            <Segmented
-              label="Units"
-              name="unit"
-              value={unit}
-              onChange={setUnit}
-              options={[
-                ['px', 'px'],
-                ['vw', 'vw / vh'],
-              ]}
-            />
           </div>
           <div className="field">
             <span className="field-label">Output size</span>
@@ -200,7 +195,7 @@ export default function App() {
             <span className="field-label">Output CSS</span>
             <div className="copy-field">
               <output ref={output} className="css-box" aria-live="polite">
-                {result.rule}
+                <CssCode code={result.rule || ''} />
               </output>
               <button
                 type="button"
@@ -215,7 +210,6 @@ export default function App() {
             </div>
           </div>
           <div className="messages">
-            {!uploaded && <p className="notice">Example image values. Add your own image.</p>}
             {result.gap && <p className="notice">The image leaves blank edges.</p>}
             {result.trim && result.trim !== 'exact match' && (
               <p className="notice">Different shape: {result.trim}.</p>
@@ -224,7 +218,7 @@ export default function App() {
         </section>
       </div>
 
-      {!result.error && (
+      {result.input && (
         <section className="panel previews">
           {preview('In', result.input, result.source)}
           {preview('Out', result.output, result.converted)}

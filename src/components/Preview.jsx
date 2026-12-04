@@ -32,7 +32,8 @@ export default function Preview({ label, id, canvas, src, transform, origin }) {
             alt={`${label} preview`}
             style={{
               transformOrigin: origin === 'top-left' ? '0 0' : '50% 50%',
-              transform: formatTransform(transform, canvas, 'px'),
+              // without one, the template's translate(-50%, -50%) from the stylesheet applies
+              transform: transform && formatTransform(transform),
             }}
           />
         </div>

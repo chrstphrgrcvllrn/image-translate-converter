@@ -23,11 +23,17 @@ function toPx(text, axis, canvas, image) {
   throw new Error(`Unsupported translate unit in "${text.trim()}". Use px, vw, vh, vmin, vmax or %.`);
 }
 
+/* As in CSS, the last declaration of a property wins. */
+function lastDeclaration(text, property) {
+  const pattern = new RegExp(`(?:^|;)\\s*${property}\\s*:\\s*([^;]+)`, 'gi');
+  return Array.from(text.matchAll(pattern)).pop()?.[1];
+}
+
 /* Read from the pasted CSS; CSS itself defaults to the centre. */
 function parseOrigin(text) {
-  const declaration = /(?:^|;)\s*transform-origin\s*:\s*([^;]+)/i.exec(text);
+  const declaration = lastDeclaration(text, 'transform-origin');
   if (!declaration) return 'center';
-  const value = declaration[1].replace(/!important/i, '').trim().toLowerCase().replace(/\s+/g, ' ');
+  const value = declaration.replace(/!important/i, '').trim().toLowerCase().replace(/\s+/g, ' ');
   if (['center', 'center center', '50%', '50% 50%'].includes(value)) return 'center';
   if (['0 0', '0px 0px', '0% 0%', 'left top', 'top left'].includes(value)) return 'top-left';
   throw new Error(`transform-origin "${value}" is not supported. Use center or 0 0.`);
@@ -54,13 +60,14 @@ export function parseInput(source) {
   let selector = '#imgBackground';
   const rule = /^([^{}]*)\{([^{}]*)\}?/.exec(text);
   if (rule) {
+    // anything left after the rule would be silently ignored, so say so
+    if (/[^\s;,'"}]/.test(text.slice(rule[0].length))) throw new Error('There is extra text after the closing }.');
     selector = rule[1].trim() || selector;
     text = rule[2];
   }
 
   const origin = parseOrigin(text);
-  const declaration = /(?:^|;)\s*transform\s*:\s*([^;]+)/i.exec(text);
-  const list = (declaration ? declaration[1] : text).replace(/!important/i, '').replace(/;\s*$/, '').trim();
+  const list = (lastDeclaration(text, 'transform') ?? text).replace(/!important/i, '').replace(/;\s*$/, '').trim();
   if (!list) throw new Error('No transform found. Paste something like: transform: translate(-100px, -50px) scale(0.5);');
 
   return { size, selector, list, origin };
@@ -200,12 +207,11 @@ function fixed(number, digits) {
   return Number(text) === 0 ? (0).toFixed(digits) : text;
 }
 
-export function formatTransform(transform, canvas, unit) {
-  const x = unit === 'vw' ? `${fixed((transform.x / canvas.width) * 100, 3)}vw` : `${fixed(transform.x, 1)}px`;
-  const y = unit === 'vw' ? `${fixed((transform.y / canvas.height) * 100, 3)}vh` : `${fixed(transform.y, 1)}px`;
-  return `translate(${x}, ${y}) rotate(${transform.rotate}) scale(${fixed(transform.scale, 4)})`;
+export function formatTransform(transform) {
+  const translate = `translate(${fixed(transform.x, 1)}px, ${fixed(transform.y, 1)}px)`;
+  return `${translate} rotate(${transform.rotate}) scale(${fixed(transform.scale, 4)})`;
 }
 
-export function formatRule(selector, transform, canvas, unit) {
-  return `${selector} { transform: ${formatTransform(transform, canvas, unit)}; }`;
+export function formatRule(selector, transform) {
+  return `${selector} {\n  transform: ${formatTransform(transform)};\n}`;
 }

@@ -27,8 +27,8 @@ const framing = (t, canvas, file, origin) => {
 test('converts the example for the centred template', () => {
   const result = C.convertTransform(read(example), input, output, image);
   assert.equal(
-    C.formatRule('#imgBackground', result, output, 'px'),
-    '#imgBackground { transform: translate(-1451.6px, -1136.0px) rotate(0deg) scale(0.7852); }',
+    C.formatRule('#imgBackground', result),
+    '#imgBackground {\n  transform: translate(-1451.6px, -1136.0px) rotate(0deg) scale(0.7852);\n}',
   );
 });
 
@@ -56,13 +56,13 @@ test('enlarges an image only when it is smaller than the canvas', () => {
 test('the template centring stays centred', () => {
   const source = read('translate(-50%, -50%)');
   const result = C.convertTransform(source, input, input, image);
-  assert.equal(C.formatTransform(result, input, 'px'), 'translate(-1452.0px, -1136.0px) rotate(0deg) scale(1.0000)');
+  assert.equal(C.formatTransform(result), 'translate(-1452.0px, -1136.0px) rotate(0deg) scale(1.0000)');
 });
 
 test('same size in and out changes nothing', () => {
   const source = read(example);
   const result = C.convertTransform(source, input, input, image);
-  assert.equal(C.formatTransform(result, input, 'px'), C.formatTransform(source, input, 'px'));
+  assert.equal(C.formatTransform(result), C.formatTransform(source));
 });
 
 test('scales by the larger ratio so the output is filled', () => {
@@ -76,11 +76,6 @@ test('scales by the larger ratio so the output is filled', () => {
 test('reads vw and vh against the input size', () => {
   const t = read('transform: translate(-50vw, -25vh) scale(0.5);', { width: 1000, height: 800 });
   assert.deepEqual([t.x, t.y], [-500, -200]);
-});
-
-test('writes vw and vh against the output size', () => {
-  const text = C.formatTransform({ x: -720, y: -350, rotate: '0deg', scale: 1 }, output, 'vw');
-  assert.equal(text, 'translate(-50.000vw, -25.000vh) rotate(0deg) scale(1.0000)');
 });
 
 test('reads a size prefix and keeps the selector', () => {
@@ -99,6 +94,11 @@ test('finds the id a selector targets', () => {
   assert.equal(C.targetId(C.parseInput('#imgLogo { transform: scale(1); }').selector), 'imgLogo');
   assert.equal(C.targetId('#stage #img_2-b'), 'img_2-b');
   assert.equal(C.targetId('.hero img'), '');
+});
+
+test('uses the last transform, and does not silently ignore trailing text', () => {
+  assert.equal(C.parseInput('#a { transform: scale(0.5); transform: scale(0.9); }').list, 'scale(0.9)');
+  assert.throws(() => C.parseInput('#a { transform: scale(0.5); } transform: scale(0.9);'), /extra text/);
 });
 
 test('reports gaps', () => {

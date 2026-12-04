@@ -1,6 +1,13 @@
 import { useRef } from 'react';
 import CssCode from './CssCode.jsx';
 
+// short lines, so the whole example fits the box
+const PLACEHOLDER = `Paste your CSS, for example:
+#imgBackground {
+  transform: translate(-100px, -50px)
+    rotate(0deg) scale(0.5);
+}`;
+
 /* A transparent textarea over a coloured copy of the same text. */
 export default function CssEditor({ value, onChange, onFormat, invalid }) {
   const colours = useRef(null);
@@ -14,7 +21,7 @@ export default function CssEditor({ value, onChange, onFormat, invalid }) {
         className="css-box"
         aria-label="Input CSS"
         spellCheck="false"
-        placeholder="Paste your CSS"
+        placeholder={PLACEHOLDER}
         value={value}
         onChange={onChange}
         onBlur={onFormat}
